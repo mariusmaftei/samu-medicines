@@ -14,13 +14,14 @@ from app.utils.datamatrix_parser import parse_datamatrix as parse_datamatrix_gs1
 def detect_barcode_type(barcode_string: str) -> str:
     """
     Detect the type of barcode from the input string
+    Only accepts GS1 DataMatrix and EAN-13 formats
     
     Returns:
-        'datamatrix', 'ean13', 'upc', 'ean8', 'unknown'
+        'datamatrix', 'ean13', or 'invalid'
     """
     barcode_string = barcode_string.strip()
     
-    # DataMatrix format
+    # GS1 DataMatrix format (must start with ]d2)
     if barcode_string.startswith(']d2'):
         return 'datamatrix'
     
@@ -28,56 +29,35 @@ def detect_barcode_type(barcode_string: str) -> str:
     if re.match(r'^\d{13}$', barcode_string):
         return 'ean13'
     
-    # UPC-A: exactly 12 digits
-    if re.match(r'^\d{12}$', barcode_string):
-        return 'upc'
-    
-    # EAN-8: exactly 8 digits
-    if re.match(r'^\d{8}$', barcode_string):
-        return 'ean8'
-    
-    # GTIN-14: exactly 14 digits
-    if re.match(r'^\d{14}$', barcode_string):
-        return 'gtin14'
-    
-    return 'unknown'
+    # All other formats are invalid
+    return 'invalid'
 
 
-def normalize_barcode(barcode: str) -> str:
+def normalize_barcode(barcode: str) -> Optional[str]:
     """
     Normalize barcode to standard format for lookup
-    - EAN-13: keep as is
-    - UPC-A: pad with leading 0 to make EAN-13
-    - EAN-8: pad with zeros to make EAN-13
+    Only accepts EAN-13 (13 digits)
+    Returns None if barcode format is invalid
     """
     barcode = barcode.strip()
     barcode_type = detect_barcode_type(barcode)
     
-    if barcode_type == 'upc':
-        # UPC-A: pad with leading 0 to convert to EAN-13
-        return '0' + barcode
-    elif barcode_type == 'ean8':
-        # EAN-8: pad with zeros to make EAN-13
-        return '0' * 5 + barcode
-    elif barcode_type == 'ean13':
+    if barcode_type == 'ean13':
         return barcode
-    elif barcode_type == 'gtin14':
-        # GTIN-14: remove first digit if it's a packaging indicator
-        # For lookup purposes, we can use the last 13 digits
-        return barcode[1:] if len(barcode) == 14 else barcode
     else:
-        return barcode
+        return None
 
 def parse_barcode(barcode_string: str) -> Dict[str, Optional[str]]:
     """
-    Universal barcode parser that handles multiple formats
+    Barcode parser that only accepts GS1 DataMatrix and EAN-13 formats
     
     Returns:
         {
             'barcode': normalized barcode,
-            'barcode_type': type of barcode,
+            'barcode_type': type of barcode ('datamatrix', 'ean13', or 'invalid'),
             'expiration_date': expiration date if found,
             'batch': batch number if found,
+            'serial_number': serial number if found,
             'original': original barcode string
         }
     """
@@ -89,29 +69,30 @@ def parse_barcode(barcode_string: str) -> Dict[str, Optional[str]]:
         'barcode_type': barcode_type,
         'expiration_date': None,
         'batch': None,
+        'serial_number': None,
         'original': barcode_string
     }
     
     if barcode_type == 'datamatrix':
-        # Parse DataMatrix format using GS1 parser from datamatrix_parser module
+        # Parse GS1 DataMatrix format
         parsed = parse_datamatrix_gs1(barcode_string)
         result.update(parsed)
-        # For DataMatrix, keep the original 14-digit GTIN for display
-        # Store normalized version for GTIN lookup APIs (which prefer 13 digits)
+        # For DataMatrix, keep the original GTIN for display
         if parsed['barcode']:
-            result['barcode'] = parsed['barcode']  # Keep full 14-digit GTIN
-            # Store normalized version for lookup (removes leading 0 for GTIN-14)
-            normalized = normalize_barcode(parsed['barcode'])
-            result['barcode_normalized'] = normalized if normalized != parsed['barcode'] else None
-    elif barcode_type in ['ean13', 'upc', 'ean8', 'gtin14']:
-        # Regular barcode - normalize for lookup
-        result['barcode'] = normalize_barcode(barcode_string)
+            result['barcode'] = parsed['barcode']
+            # Store normalized version for GTIN lookup APIs (13 digits)
+            if len(parsed['barcode']) == 14:
+                result['barcode_normalized'] = parsed['barcode'][1:]
+            else:
+                result['barcode_normalized'] = parsed['barcode']
+    elif barcode_type == 'ean13':
+        # EAN-13: exactly 13 digits - keep as is
+        result['barcode'] = barcode_string
+        result['barcode_normalized'] = barcode_string
     else:
-        # Unknown format - try to extract digits
-        digits = re.sub(r'\D', '', barcode_string)
-        if len(digits) >= 8:
-            result['barcode'] = normalize_barcode(digits)
-            result['barcode_type'] = 'unknown_numeric'
+        # Invalid format - reject
+        result['barcode'] = None
+        result['barcode_type'] = 'invalid'
     
     return result
 

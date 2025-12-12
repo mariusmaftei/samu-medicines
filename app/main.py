@@ -11,19 +11,25 @@ from flask_cors import CORS
 from app.config.database import db, get_database_uri
 from app.routes.medicine_routes import medicine_bp
 from app.routes.scan_routes import scan_bp
+from app.routes.auth_routes import auth_bp
+import os
 
 def create_app():
     app = Flask(__name__)
     
-    CORS(app, resources={r"/api/*": {"origins": "http://localhost:3000"}})
+    CORS(app, resources={r"/api/*": {"origins": "http://localhost:3000"}}, supports_credentials=True)
     
     app.config['SQLALCHEMY_DATABASE_URI'] = get_database_uri()
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+    app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
+    app.config['SESSION_COOKIE_HTTPONLY'] = True
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
     
     db.init_app(app)
     
     app.register_blueprint(medicine_bp)
     app.register_blueprint(scan_bp)
+    app.register_blueprint(auth_bp)
     
     @app.route('/', methods=['GET'])
     def root():

@@ -11,20 +11,24 @@ if str(parent_dir) not in sys.path:
 from app.config.database import db
 from app.models.medicine import Medicine
 from app.utils.datamatrix_parser import parse_datamatrix
+from app.routes.auth_routes import login_required
 
 medicine_bp = Blueprint('medicines', __name__, url_prefix='/api/medicines')
 
 @medicine_bp.route('', methods=['GET'])
+@login_required
 def get_medicines():
     medicines = Medicine.query.all()
     return jsonify([medicine.to_dict() for medicine in medicines]), 200
 
 @medicine_bp.route('/<int:medicine_id>', methods=['GET'])
+@login_required
 def get_medicine(medicine_id):
     medicine = Medicine.query.get_or_404(medicine_id)
     return jsonify(medicine.to_dict()), 200
 
 @medicine_bp.route('', methods=['POST'])
+@login_required
 def create_medicine():
     data = request.get_json()
     
@@ -107,6 +111,7 @@ def create_medicine():
     return jsonify(medicine.to_dict()), 201
 
 @medicine_bp.route('/<int:medicine_id>', methods=['PUT'])
+@login_required
 def update_medicine(medicine_id):
     medicine = Medicine.query.get_or_404(medicine_id)
     data = request.get_json()
@@ -142,6 +147,7 @@ def update_medicine(medicine_id):
     return jsonify(medicine.to_dict()), 200
 
 @medicine_bp.route('/<int:medicine_id>', methods=['DELETE'])
+@login_required
 def delete_medicine(medicine_id):
     medicine = Medicine.query.get_or_404(medicine_id)
     db.session.delete(medicine)
@@ -149,6 +155,7 @@ def delete_medicine(medicine_id):
     return jsonify({'message': 'Medicine deleted successfully'}), 200
 
 @medicine_bp.route('/barcode/<barcode>', methods=['GET'])
+@login_required
 def get_medicine_by_barcode(barcode):
     medicine = Medicine.query.filter_by(barcode=barcode).first()
     if not medicine:

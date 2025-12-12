@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { getMedicines, deleteMedicine } from '../../services/api';
+import React, { useState, useEffect, useCallback } from 'react';
+import { getMedicines, deleteMedicine, updateMedicine } from '../../services/api';
 import ConfirmationModal from '../../components/ConfirmationModal/ConfirmationModal';
+import MedicineEditModal from '../../components/MedicineEditModal/MedicineEditModal';
 import styles from './MedicinesPage.module.css';
 
 const MedicinesPage = () => {
@@ -20,14 +21,7 @@ const MedicinesPage = () => {
   });
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, medicineId: null, medicineName: '' });
-
-  useEffect(() => {
-    loadMedicines();
-  }, []);
-
-  useEffect(() => {
-    applyFilters();
-  }, [medicines, filters]);
+  const [editModal, setEditModal] = useState({ isOpen: false, medicine: null, saving: false, error: '' });
 
   const loadMedicines = async () => {
     try {
@@ -43,7 +37,11 @@ const MedicinesPage = () => {
     }
   };
 
-  const applyFilters = () => {
+  useEffect(() => {
+    loadMedicines();
+  }, []);
+
+  const applyFilters = useCallback(() => {
     let filtered = [...medicines];
 
     if (filters.name) {
@@ -118,7 +116,11 @@ const MedicinesPage = () => {
     }
 
     setFilteredMedicines(filtered);
-  };
+  }, [medicines, filters, sortConfig]);
+
+  useEffect(() => {
+    applyFilters();
+  }, [applyFilters]);
 
   const handleSort = (key) => {
     let direction = 'asc';
@@ -150,6 +152,41 @@ const MedicinesPage = () => {
     }
   };
 
+  const handleEditClick = (medicine) => {
+    setEditModal({
+      isOpen: true,
+      medicine,
+      saving: false,
+      error: ''
+    });
+  };
+
+  const handleEditClose = () => {
+    setEditModal({
+      isOpen: false,
+      medicine: null,
+      saving: false,
+      error: ''
+    });
+  };
+
+  const handleEditSave = async (updatedData) => {
+    if (!editModal.medicine) return;
+    try {
+      setEditModal((prev) => ({ ...prev, saving: true, error: '' }));
+      await updateMedicine(editModal.medicine.id, updatedData);
+      await loadMedicines();
+      handleEditClose();
+    } catch (err) {
+      console.error(err);
+      setEditModal((prev) => ({
+        ...prev,
+        saving: false,
+        error: 'Nu s-a putut actualiza medicamentul'
+      }));
+    }
+  };
+
   const handleFilterChange = (field, value) => {
     setFilters(prev => ({
       ...prev,
@@ -174,6 +211,21 @@ const MedicinesPage = () => {
     if (!dateString) return '-';
     return new Date(dateString).toLocaleDateString('ro-RO');
   };
+
+  const renderColGroup = () => (
+    <colgroup>
+      <col className={styles.colId} />
+      <col className={styles.colName} />
+      <col className={styles.colBarcode} />
+      <col className={styles.colSerial} />
+      <col className={styles.colExpiry} />
+      <col className={styles.colQty} />
+      <col className={styles.colLot} />
+      <col className={styles.colConc} />
+      <col className={styles.colForm} />
+      <col className={styles.colActions} />
+    </colgroup>
+  );
 
   if (loading) {
     return (
@@ -201,8 +253,9 @@ const MedicinesPage = () => {
           {error && <div className={styles.error}>{error}</div>}
 
           <div className={styles.tableContainer}>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className={styles.tableHeaderWrapper}>
+          <table className={`${styles.table} ${styles.tableHeadOnly}`}>
+            {renderColGroup()}
             <thead>
               <tr>
                 <th onClick={() => handleSort('id')} className={`${styles.sortable} ${styles.colId}`}>
@@ -308,6 +361,12 @@ const MedicinesPage = () => {
                 </th>
               </tr>
             </thead>
+          </table>
+        </div>
+        <div className={styles.tableGap}></div>
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            {renderColGroup()}
             <tbody>
               {filteredMedicines.length === 0 ? (
                 <tr>
@@ -327,7 +386,15 @@ const MedicinesPage = () => {
                     <td className={`${styles.cellMono} ${styles.colLot}`}>{medicine.batch || '-'}</td>
                     <td className={`${styles.cellMono} ${styles.colConc}`}>{medicine.concentration || '-'}</td>
                     <td className={`${styles.cellCenter} ${styles.colForm}`}>{medicine.pharmaceutical_form || '-'}</td>
-                    <td className={styles.colActions}>
+                  <td className={styles.colActions}>
+                    <div className={styles.actionButtons}>
+                      <button
+                        onClick={() => handleEditClick(medicine)}
+                        className={styles.editButton}
+                        title="Editează"
+                      >
+                        <i className="fas fa-pen"></i>
+                      </button>
                       <button
                         onClick={() => handleDeleteClick(medicine.id, medicine.name)}
                         className={styles.deleteButton}
@@ -335,7 +402,8 @@ const MedicinesPage = () => {
                       >
                         <i className="fas fa-trash-alt"></i>
                       </button>
-                    </td>
+                    </div>
+                  </td>
                   </tr>
                 ))
               )}
@@ -355,6 +423,15 @@ const MedicinesPage = () => {
         message={`Ești sigur că vrei să ștergi medicamentul "${deleteModal.medicineName}"? Această acțiune nu poate fi anulată.`}
         confirmText="Șterge"
         cancelText="Anulează"
+      />
+
+      <MedicineEditModal
+        isOpen={editModal.isOpen}
+        medicine={editModal.medicine}
+        saving={editModal.saving}
+        error={editModal.error}
+        onClose={handleEditClose}
+        onSave={handleEditSave}
       />
     </div>
   );

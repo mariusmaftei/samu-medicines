@@ -103,17 +103,6 @@ const AboutPage = () => {
           </div>
         </section>
 
-        <section className={styles.section}>
-          <div className={styles.iconWrapper}>
-            <i className="fas fa-info-circle"></i>
-          </div>
-          <h2 className={styles.sectionTitle}>Versiune</h2>
-          <p className={styles.version}>v1.0.0</p>
-          <p className={styles.description}>
-            Prima versiune a aplicației SAMU-Medicines, dezvoltată pentru gestionarea 
-            eficientă a medicamentelor prin scanare și urmărire automată.
-          </p>
-        </section>
         </div>
       </main>
     </div>

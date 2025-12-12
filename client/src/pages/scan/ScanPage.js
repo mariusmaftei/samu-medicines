@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import styles from './ScanPage.module.css';
-import { scanBarcode, getMedicineByBarcode, scanBarcodeUniversal, createMedicine, deleteMedicine, updateMedicine } from '../../services/api';
+import { scanBarcodeUniversal, createMedicine, deleteMedicine, updateMedicine } from '../../services/api';
 import ConfirmationModal from '../../components/ConfirmationModal/ConfirmationModal';
 
 const ScanPage = () => {
@@ -8,7 +8,6 @@ const ScanPage = () => {
   const [medicine, setMedicine] = useState(null);
   const [parsedData, setParsedData] = useState(null);
   const [scanLogs, setScanLogs] = useState([]);
-  const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState('');
   const [manualForm, setManualForm] = useState({
     name: '',
@@ -22,7 +21,6 @@ const ScanPage = () => {
   });
   const [showManualForm, setShowManualForm] = useState(false);
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, medicineId: null, medicineName: '' });
-  const scannerRef = useRef(null);
 
   const hasMissingFields = (resultMedicine, parsed) => {
     const nameMissing = !(resultMedicine?.name || parsed?.gtin_info?.name || parsed?.gtin_info?.brand);
@@ -61,19 +59,19 @@ const ScanPage = () => {
           ...result.parsed,
           gtin_info: result.gtin_info
         });
-        const needsCompletion = hasMissingFields(result.medicine, { ...result.parsed, gtin_info: result.gtin_info });
-        if (needsCompletion) {
-          setShowManualForm(true);
-          setManualForm({
-            name: result.medicine?.name || result.gtin_info?.name || result.gtin_info?.brand || '',
-            expiration_date: result.medicine?.expiration_date ? result.medicine.expiration_date.split('T')[0] : (result.parsed?.expiration_date || ''),
-            quantity: result.medicine?.quantity || 1,
-            batch: result.medicine?.batch || result.parsed?.batch || '',
-            serial_number: result.medicine?.serial_number || result.parsed?.serial_number || '',
-            concentration: result.medicine?.concentration || '',
-            concentration_unit: '',
-            pharmaceutical_form: result.medicine?.pharmaceutical_form || ''
-          });
+         const needsCompletion = hasMissingFields(result.medicine, { ...result.parsed, gtin_info: result.gtin_info });
+         if (needsCompletion) {
+           setShowManualForm(true);
+           setManualForm({
+             name: '', // Leave empty so user can enter the name manually
+             expiration_date: result.medicine?.expiration_date ? result.medicine.expiration_date.split('T')[0] : (result.parsed?.expiration_date || ''),
+             quantity: result.medicine?.quantity || 1,
+             batch: result.medicine?.batch || result.parsed?.batch || '',
+             serial_number: result.medicine?.serial_number || result.parsed?.serial_number || '',
+             concentration: result.medicine?.concentration || '',
+             concentration_unit: '',
+             pharmaceutical_form: result.medicine?.pharmaceutical_form || ''
+           });
         } else {
           setShowManualForm(false);
         }
@@ -97,17 +95,17 @@ const ScanPage = () => {
                                  (!result.parsed?.expiration_date || 
                                   (!result.gtin_info?.name && !result.gtin_info?.brand));
         
-        if (needsManualInput) {
-          setShowManualForm(true);
-          setManualForm({
-            name: result.gtin_info?.name || result.gtin_info?.brand || '',
-            expiration_date: result.parsed?.expiration_date || '',
-            quantity: 1,
-            batch: result.parsed?.batch || '',
-            serial_number: result.parsed?.serial_number || '',
-            concentration: '',
-            pharmaceutical_form: ''
-          });
+         if (needsManualInput) {
+           setShowManualForm(true);
+           setManualForm({
+             name: '', // Leave empty so user can enter the name manually
+             expiration_date: result.parsed?.expiration_date || '',
+             quantity: 1,
+             batch: result.parsed?.batch || '',
+             serial_number: result.parsed?.serial_number || '',
+             concentration: '',
+             pharmaceutical_form: ''
+           });
           setParsedData({
             ...result.parsed,
             gtin_info: result.gtin_info
@@ -317,20 +315,39 @@ const ScanPage = () => {
                   Unele informații nu au putut fi extrase automat. Te rugăm să completezi manual:
                 </p>
                 
-                <div className={styles.formGroup}>
-                  <label htmlFor="name">
-                    <i className="fas fa-tag"></i>
-                    Nume Medicament <span className={styles.required}>*</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="name"
-                    value={manualForm.name}
-                    onChange={(e) => handleManualFormChange('name', e.target.value)}
-                    placeholder="Introdu numele medicamentului"
-                    required
-                    className={styles.formInput}
-                  />
+                <div className={styles.formRow}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="name">
+                      <i className="fas fa-tag"></i>
+                      Nume Medicament <span className={styles.required}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      id="name"
+                      value={manualForm.name}
+                      onChange={(e) => handleManualFormChange('name', e.target.value)}
+                      placeholder="Introdu numele medicamentului"
+                      required
+                      className={styles.formInput}
+                    />
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="pharmaceutical_form">
+                      <i className="fas fa-capsules"></i>
+                      Formă farmaceutică
+                    </label>
+                    <select
+                      id="pharmaceutical_form"
+                      value={manualForm.pharmaceutical_form}
+                      onChange={(e) => handleManualFormChange('pharmaceutical_form', e.target.value)}
+                      className={styles.formInput}
+                    >
+                      <option value="">Selectează (opțional)</option>
+                      <option value="fiole">Fiole</option>
+                      <option value="comprimate">Comprimate</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className={styles.formGroup}>
@@ -422,23 +439,6 @@ const ScanPage = () => {
                   </div>
                 </div>
 
-                <div className={styles.formGroup}>
-                  <label htmlFor="pharmaceutical_form">
-                    <i className="fas fa-capsules"></i>
-                    Formă farmaceutică
-                  </label>
-                  <select
-                    id="pharmaceutical_form"
-                    value={manualForm.pharmaceutical_form}
-                    onChange={(e) => handleManualFormChange('pharmaceutical_form', e.target.value)}
-                    className={styles.formInput}
-                  >
-                    <option value="">Selectează (opțional)</option>
-                    <option value="fiole">Fiole</option>
-                    <option value="comprimate">Comprimate</option>
-                  </select>
-                </div>
-
                 <div className={styles.formActions}>
                   <button type="submit" className={styles.submitButton}>
                     <i className="fas fa-check-circle"></i>
@@ -457,49 +457,6 @@ const ScanPage = () => {
                   </button>
                 </div>
               </form>
-            )}
-
-            {medicine && (
-              <div className={styles.medicineResult}>
-                <div className={styles.medicineHeader}>
-                  <h3 className={styles.medicineName}>
-                    <i className="fas fa-pills"></i>
-                    {medicine.name}
-                  </h3>
-                  <button 
-                    className={styles.deleteButton}
-                    onClick={handleDeleteClick}
-                    title="Șterge medicamentul"
-                  >
-                    <i className="fas fa-trash-alt"></i>
-                  </button>
-                </div>
-                <div className={styles.medicineDetails}>
-                  <p><strong>Cod de bare:</strong> {medicine.barcode}</p>
-                  {medicine.expiration_date && (
-                    <p><strong>Data expirării:</strong> {new Date(medicine.expiration_date).toLocaleDateString('ro-RO')}</p>
-                  )}
-                  <p><strong>Cantitate:</strong> {medicine.quantity}</p>
-                  {medicine.batch && (
-                    <p><strong>Lot:</strong> {medicine.batch}</p>
-                  )}
-                  {medicine.serial_number && (
-                    <p><strong>Număr Serial:</strong> {medicine.serial_number}</p>
-                  )}
-                  {medicine.concentration && (
-                    <p><strong>Concentrație:</strong> {medicine.concentration}</p>
-                  )}
-                  {medicine.pharmaceutical_form && (
-                    <p><strong>Formă farmaceutică:</strong> {medicine.pharmaceutical_form}</p>
-                  )}
-                  {medicine.created && (
-                    <p className={styles.createdBadge}>
-                      <i className="fas fa-check-circle"></i>
-                      Medicament creat în baza de date
-                    </p>
-                  )}
-                </div>
-              </div>
             )}
           </div>
         </div>
@@ -559,6 +516,49 @@ const ScanPage = () => {
               ))
             )}
           </div>
+
+          {medicine && (
+            <div className={styles.medicineResult}>
+              <div className={styles.medicineHeader}>
+                <h3 className={styles.medicineName}>
+                  <i className="fas fa-barcode"></i>
+                  Date Extrase
+                </h3>
+                <button 
+                  className={styles.deleteButton}
+                  onClick={handleDeleteClick}
+                  title="Șterge medicamentul"
+                >
+                  <i className="fas fa-trash-alt"></i>
+                </button>
+              </div>
+              <div className={styles.medicineDetails}>
+                <p><strong>Cod de bare:</strong> {medicine.barcode}</p>
+                {medicine.expiration_date && (
+                  <p><strong>Data expirării:</strong> {new Date(medicine.expiration_date).toLocaleDateString('ro-RO')}</p>
+                )}
+                <p><strong>Cantitate:</strong> {medicine.quantity}</p>
+                {medicine.batch && (
+                  <p><strong>Lot:</strong> {medicine.batch}</p>
+                )}
+                {medicine.serial_number && (
+                  <p><strong>Număr Serial:</strong> {medicine.serial_number}</p>
+                )}
+                {medicine.concentration && (
+                  <p><strong>Concentrație:</strong> {medicine.concentration}</p>
+                )}
+                {medicine.pharmaceutical_form && (
+                  <p><strong>Formă farmaceutică:</strong> {medicine.pharmaceutical_form}</p>
+                )}
+                {medicine.created && (
+                  <p className={styles.createdBadge}>
+                    <i className="fas fa-check-circle"></i>
+                    Medicament creat în baza de date
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         </div>
       </main>

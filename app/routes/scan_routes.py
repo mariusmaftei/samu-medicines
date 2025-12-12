@@ -12,18 +12,24 @@ from app.config.database import db
 from app.models.medicine import Medicine
 from app.utils.barcode_parser import parse_barcode, detect_barcode_type
 from app.utils.gtin_lookup import lookup_gtin
+from app.utils.arduino_feedback import send_feedback
+
+def _signal(cmd: str):
+    try:
+        send_feedback(cmd)
+    except Exception as e:
+        print(f"[arduino] failed to send {cmd}: {e}")
 
 scan_bp = Blueprint('scan', __name__, url_prefix='/api/scan')
 
 @scan_bp.route('/barcode', methods=['POST'])
 def scan_barcode():
     """
-    Universal barcode scanner endpoint that handles:
-    - DataMatrix (]d2...)
-    - EAN-13 (13 digits)
-    - UPC-A (12 digits)
-    - EAN-8 (8 digits)
-    - GTIN-14 (14 digits)
+    Barcode scanner endpoint that only accepts:
+    - GS1 DataMatrix (]d2...)
+    - EAN-13 (exactly 13 digits)
+    
+    All other formats will be rejected with SCAN_ERR feedback.
     """
     data = request.get_json()
     
@@ -33,10 +39,12 @@ def scan_barcode():
     barcode_string = data['barcode']
     parsed = parse_barcode(barcode_string)
     
-    if not parsed['barcode']:
+    if not parsed['barcode'] or parsed['barcode_type'] == 'invalid':
+        _signal("SCAN_ERR")
         return jsonify({
-            'error': 'Invalid barcode format',
-            'barcode_type': parsed['barcode_type']
+            'error': 'Cod de bare invalid. Vă rugăm să scanați un cod DataMatrix GS1 sau un cod EAN-13 cu 13 cifre.',
+            'barcode_type': parsed.get('barcode_type', 'invalid'),
+            'original': parsed.get('original', barcode_string)
         }), 400
     
     # Look up medicine name from GTIN
@@ -95,6 +103,7 @@ def scan_barcode():
         
         medicine_dict = medicine.to_dict()
         medicine_dict['parsed'] = parsed
+        _signal("SCAN_OK")
         return jsonify({
             'found': True,
             'medicine': medicine_dict,
@@ -115,6 +124,7 @@ def scan_barcode():
         # For DataMatrix, try to create even without expiration date if GTIN lookup found a name
         # This allows creating medicines from DataMatrix codes that don't have expiration dates
         if parsed['barcode_type'] == 'datamatrix' and not expiration_date and not medicine_name:
+            _signal("SCAN_ERR")
             return jsonify({
                 'found': False,
                 'created': False,
@@ -144,6 +154,8 @@ def scan_barcode():
         medicine_dict['parsed'] = parsed
         medicine_dict['created'] = True
         
+        # Feedback for successful create
+        _signal("SCAN_OK")
         return jsonify({
             'found': False,
             'created': True,
